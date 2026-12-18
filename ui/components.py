@@ -1,0 +1,77 @@
+import streamlit as st
+from config.settings import settings
+
+
+def render_hud_header() -> None:
+    """Renders the top aerospace commend banner."""
+    st.html(f"""
+        <div class="hud-header">
+            <div>
+                <div class="hud-brand">💠 {settings.APP_NAME}</div>
+                <div class="hud-subtitle">{settings.APP_SUBTITLE}</div>
+            </div>
+            <div class="hud-status-badge">
+                <span class="status-dot"></span>
+                NEURAL CODE ONLINE
+            </div>
+        </div>
+        """)
+
+
+def render_ai_core(is_processing: bool = False) -> None:
+    """Renders the central circular animated AI core."""
+    state_class = "processing" if is_processing else ""
+    status_text = (
+        "SYNTHESIZING RESPONSE..."
+        if is_processing
+        else "CORE STANDBY // AWAITING DIRECTIVE"
+    )
+    st.html(f"""
+        <div class="core-wrapper">
+            <div class="ai-core {state_class}">
+                <div class="core-ring-outer"></div>
+                <div class="core-ring-middle"><div>
+                <div class="core-nucleus"></div>
+            </div>
+            <div class="core-label">{status_text}</div>
+        </div>
+        """)
+
+
+def render_sidebar(message_count: int) -> None:
+    """Renders the left tactical control and telemetry panel."""
+    with st.sidebar:
+        st.markdown("### ⚙️ SYSTEM TELEMETRY")
+
+        st.html(f"""
+            <div class="telemetry-card">
+                <div class="telemetry-label">Active Neural Engine</div>
+                <div class="telemetry-value">{settings.DEFAULT_MODEL}</div>
+            </div>
+            <div class="telemetry-card">
+                <div class="telemetry-label">Context Buffer</div>
+                <div class="telemetry-value">{message_count} Messages</div>
+            </div>
+            <div class="telemetry-card">
+                <div class="telemetry-label">Security Protocol</div>
+                <div class="telemetry-value" style="color:#00FF9D;">ENV SHIELD ACTIVE</div>
+            </div>
+            """)
+
+        st.divider()
+        st.markdown("### 🎙️ VOICE MODULE")
+        if st.button("🎤 ACTIVATE VOICE LINK", use_container_width=True):
+            st.info(
+                "Voice Intelligence (STT/TTS) is scheduled for Phase 3 integration."
+            )
+
+        st.divider()
+        st.markdown("### 🛠️ MEMORY CONTROLS")
+        if st.button("🗑️ PURGE MEMORY BUFFER", use_container_width=True):
+            st.session_state.messages = [
+                {
+                    "role": "assistant",
+                    "content": "Memory buffer purged. Neural registers clean and ready for new directives.",
+                }
+            ]
+            st.rerun()
