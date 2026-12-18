@@ -8,22 +8,14 @@ class GeminiService:
 
     def __init__(self) -> None:
         settings.validate()
-        # Initialize the official Google GenAI client
         self.client = genai.Client(api_key=settings.GEMINI_API_KEY)
         self.model = settings.DEFAULT_MODEL
 
     def generate_response(self, chat_history: list[dict[str, str]]) -> str:
-        """
-        Sends the conversation history to Gemini and returns the assistant's reply.
-        
-        Args:
-            chat_history: List of dicts with 'role' ('user' or 'assistant') and 'content'.
-        """
+        """Sends conversation history to Gemini and returns the assistant's reply."""
         try:
-            # Convert our app's message format into Gemini's Content objects
             formatted_contents = []
             for msg in chat_history:
-                # Gemini expects roles to be 'user' or 'model'
                 gemini_role = "model" if msg["role"] == "assistant" else "user"
                 formatted_contents.append(
                     types.Content(
@@ -50,3 +42,17 @@ class GeminiService:
             return f"⚠️ **Gemini API Error ({e.code}):** {e.message}"
         except Exception as e:
             return f"⚠️ **System Error:** An unexpected issue occurred: {str(e)}"
+
+    def transcribe_audio(self, audio_bytes: bytes, mime_type: str = "audio/wav") -> str | None:
+        """Transcribes spoken user audio into text using Gemini's multimodal engine."""
+        try:
+            response = self.client.models.generate_content(
+                model=self.model,
+                contents=[
+                    types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
+                    "Transcribe this spoken user command accurately. Return ONLY the transcription text, nothing else."
+                ],
+            )
+            return response.text.strip() if response.text else None
+        except Exception:
+            return None
