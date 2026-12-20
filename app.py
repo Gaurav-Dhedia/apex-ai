@@ -2,6 +2,7 @@ import streamlit as st
 from config.settings import settings
 from services.gemini_service import GeminiService
 from services.voice_service import VoiceService
+from services.automation_service import AutomationService
 from ui.styles import apply_futuristic_theme
 from ui.components import render_hud_header, render_ai_core, render_sidebar
 
@@ -10,19 +11,21 @@ st.set_page_config(
     page_title=f"{settings.APP_NAME} | Command HUD",
     page_icon="💠",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
 # 2. Inject Futuristic CSS Theme
 apply_futuristic_theme()
 
+
 # 3. Initialize Services
 @st.cache_resource
-def get_services() -> tuple[GeminiService, VoiceService]:
-    return GeminiService(), VoiceService()
+def get_services() -> tuple[GeminiService, VoiceService, AutomationService]:
+    return GeminiService(), VoiceService(), AutomationService()
+
 
 try:
-    ai_service, voice_service = get_services()
+    ai_service, voice_service, automation_service = get_services()
 except ValueError as e:
     st.error(f"Configuration Error: {e}")
     st.stop()
@@ -32,12 +35,14 @@ if "messages" not in st.session_state:
     st.session_state.messages = [
         {
             "role": "assistant",
-            "content": "APEX online. Voice and tactical HUD subsystems nominal. How may I assist you?"
+            "content": "APEX online. Voice, tactical HUD, and desktop automation subsystems nominal. How may I assist you?",
         }
     ]
 
 # 5. Render Sidebar Controls & Telemetry
-voice_enabled = render_sidebar(message_count=len(st.session_state.messages))
+voice_enabled, automation_enabled = render_sidebar(
+    message_count=len(st.session_state.messages)
+)
 
 # 6. Render Main HUD Header
 render_hud_header()
@@ -50,16 +55,14 @@ with col_core:
     with core_placeholder.container():
         render_ai_core(is_processing=False)
 
-    st.html(
-        """
+    st.html("""
         <div class="telemetry-card" style="margin-top: 12px; text-align: center;">
             <div class="telemetry-label">Subsystems Status</div>
             <div class="telemetry-value" style="font-size: 0.8rem; color: #7FA8C9;">
-                CHAT: ONLINE &nbsp;|&nbsp; VOICE: ONLINE &nbsp;|&nbsp; AUTO: PHASE 4
+                CHAT: ONLINE &nbsp;|&nbsp; VOICE: ONLINE &nbsp;|&nbsp; AUTO: ONLINE
             </div>
         </div>
-        """
-    )
+        """)
 
     # Voice Input Control (Browser Microphone)
     st.markdown("##### 🎙️ VOICE COMMAND INPUT")
@@ -71,14 +74,51 @@ with col_core:
         st.audio(st.session_state.last_audio_bytes, format="audio/mp3", autoplay=True)
 
 with col_chat:
+    # Pending Action Confirmation Banner (Human-in-the-loop safety check)
+    if pending := st.session_state.get("pending_action"):
+        st.warning(
+            f"🛡️ **Permission Required:** APEX wants to execute **`{pending['action']}`** "
+            f"on target **`{pending['target'] or 'APEX_Workspace'}`**."
+        )
+        col_yes, col_no = st.columns(2)
+        with col_yes:
+            if st.button("✅ Approve & Execute", use_container_width=True):
+                result = automation_service.execute_action(
+                    pending["action"], pending["target"]
+                )
+                st.session_state.messages.append(
+                    {"role": "assistant", "content": result}
+                )
+                st.session_state.pop("pending_action", None)
+                st.rerun()
+        with col_no:
+            if st.button("❌ Cancel Action", use_container_width=True):
+                st.session_state.messages.append(
+                    {"role": "assistant", "content": "Action cancelled by user."}
+                )
+                st.session_state.pop("pending_action", None)
+                st.rerun()
+
+    # Render conversation history
     for message in st.session_state.messages:
         avatar = "💠" if message["role"] == "assistant" else "👤"
         with st.chat_message(message["role"], avatar=avatar):
             st.markdown(message["content"])
 
+
 # 8. Helper to process either typed or spoken prompts
 def handle_prompt(prompt_text: str) -> None:
     st.session_state.messages.append({"role": "user", "content": prompt_text})
+
+    # Check for desktop automation intent before sending to general chat
+    if automation_enabled:
+        with core_placeholder.container():
+            render_ai_core(is_processing=True)
+        detected = ai_service.detect_action(prompt_text)
+        if detected:
+            st.session_state.pending_action = detected
+            st.rerun()
+
     with col_chat:
         with st.chat_message("user", avatar="👤"):
             st.markdown(prompt_text)
@@ -103,6 +143,7 @@ def handle_prompt(prompt_text: str) -> None:
 
     st.rerun()
 
+
 # 9. Handle New Voice Recording (avoid re-processing the same clip on rerun)
 if audio_input is not None:
     raw_audio = audio_input.getvalue()
@@ -112,11 +153,15 @@ if audio_input is not None:
         with core_placeholder.container():
             render_ai_core(is_processing=True)
         with st.spinner("Transcribing voice directive..."):
-            transcript = ai_service.transcribe_audio(raw_audio, mime_type=audio_input.type or "audio/wav")
+            transcript = ai_service.transcribe_audio(
+                raw_audio, mime_type=audio_input.type or "audio/wav"
+            )
         if transcript:
             handle_prompt(transcript)
         else:
-            st.warning("Could not transcribe audio. Please speak clearly and try again.")
+            st.warning(
+                "Could not transcribe audio. Please speak clearly and try again."
+            )
 
 # 10. Handle Typed Text Input
 if user_prompt := st.chat_input("Transmit directive to APEX..."):

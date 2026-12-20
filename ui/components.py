@@ -1,10 +1,10 @@
 import streamlit as st
 from config.settings import settings
 
+
 def render_hud_header() -> None:
     """Renders the top aerospace command banner."""
-    st.html(
-        f"""
+    st.html(f"""
         <div class="hud-header">
             <div>
                 <div class="hud-brand">💠 {settings.APP_NAME}</div>
@@ -15,15 +15,18 @@ def render_hud_header() -> None:
                 NEURAL CORE ONLINE
             </div>
         </div>
-        """
-    )
+        """)
+
 
 def render_ai_core(is_processing: bool = False) -> None:
     """Renders the central circular animated AI core."""
     state_class = "processing" if is_processing else ""
-    status_text = "SYNTHESIZING RESPONSE..." if is_processing else "CORE STANDBY // AWAITING DIRECTIVE"
-    st.html(
-        f"""
+    status_text = (
+        "SYNTHESIZING RESPONSE..."
+        if is_processing
+        else "CORE STANDBY // AWAITING DIRECTIVE"
+    )
+    st.html(f"""
         <div class="core-wrapper">
             <div class="ai-core {state_class}">
                 <div class="core-ring-outer"></div>
@@ -32,19 +35,18 @@ def render_ai_core(is_processing: bool = False) -> None:
             </div>
             <div class="core-label">{status_text}</div>
         </div>
-        """
-    )
+        """)
 
-def render_sidebar(message_count: int) -> bool:
+
+def render_sidebar(message_count: int) -> tuple[bool, bool]:
     """
     Renders the left tactical control and telemetry panel.
-    Returns True if Voice Output (TTS) is enabled.
+    Returns (voice_enabled, automation_enabled).
     """
     with st.sidebar:
         st.markdown("### ⚙️ SYSTEM TELEMETRY")
 
-        st.html(
-            f"""
+        st.html(f"""
             <div class="telemetry-card">
                 <div class="telemetry-label">Active Neural Engine</div>
                 <div class="telemetry-value">{settings.DEFAULT_MODEL}</div>
@@ -57,8 +59,7 @@ def render_sidebar(message_count: int) -> bool:
                 <div class="telemetry-label">Security Protocol</div>
                 <div class="telemetry-value" style="color:#00FF9D;">ENV SHIELD ACTIVE</div>
             </div>
-            """
-        )
+            """)
 
         st.divider()
         st.markdown("### 🎙️ VOICE MODULE")
@@ -66,16 +67,22 @@ def render_sidebar(message_count: int) -> bool:
         st.caption(f"Voice Profile: `{settings.DEFAULT_VOICE}`")
 
         st.divider()
+        st.markdown("### 🖥️ AUTOMATION MODULE")
+        automation_enabled = st.toggle("Enable Desktop Automation", value=True)
+        st.caption("Requires manual configuration before executing.")
+
+        st.divider()
         st.markdown("### 🛠️ MEMORY CONTROLS")
         if st.button("🗑️ PURGE MEMORY BUFFER", use_container_width=True):
             st.session_state.messages = [
                 {
                     "role": "assistant",
-                    "content": "Memory buffer purged. Neural registers clean and ready for new directives."
+                    "content": "Memory buffer purged. Neural registers clean and ready for new directives.",
                 }
             ]
             st.session_state.pop("last_audio_bytes", None)
             st.session_state.pop("last_voice_hash", None)
+            st.session_state.pop("pending_action", None)
             st.rerun()
 
-    return voice_enabled
+    return voice_enabled, automation_enabled
