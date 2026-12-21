@@ -5,6 +5,7 @@ from services.gemini_service import GeminiService
 from services.voice_service import VoiceService
 from services.automation_service import AutomationService
 from services.web_service import WebService
+from services.memory_service import MemoryService
 from ui.styles import apply_futuristic_theme
 from ui.components import render_hud_header, render_ai_core, render_sidebar
 
@@ -22,28 +23,40 @@ apply_futuristic_theme()
 
 # 3. Initialize Services
 @st.cache_resource
-def get_services() -> tuple[GeminiService, VoiceService, AutomationService, WebService]:
-    return GeminiService(), VoiceService(), AutomationService(), WebService()
+def get_services() -> (
+    tuple[GeminiService, VoiceService, AutomationService, WebService, MemoryService]
+):
+    return (
+        GeminiService(),
+        VoiceService(),
+        AutomationService(),
+        WebService(),
+        MemoryService(),
+    )
 
 
 try:
-    ai_service, voice_service, automation_service, web_service = get_services()
+    ai_service, voice_service, automation_service, web_service, memory_service = (
+        get_services()
+    )
 except ValueError as e:
     st.error(f"Configuration Error: {e}")
     st.stop()
 
-# 4. Initialize Session State
+# 4. Initialize Session State from SQLite
 if "messages" not in st.session_state:
-    st.session_state.messages = [
-        {
-            "role": "assistant",
-            "content": "APEX online. Voice, tactical HUD, and desktop automation subsystems nominal. How may I assist you?",
-        }
-    ]
+    saved_messages = memory_service.load_messages()
+    if saved_messages:
+        st.session_state.messages = saved_messages
+    else:
+        welcome = "APEX online. Voice, HUD, automation, web, and memory subsystems nominal. How may I assist you?"
+        st.session_state.messages = [{"role": "assistant", "content": welcome}]
+        memory_service.save_message("assistant", welcome)
 
 # 5. Render Sidebar Controls & Telemetry
 voice_enabled, automation_enabled, web_enabled = render_sidebar(
-    message_count=len(st.session_state.messages)
+    message_count=len(st.session_state.messages),
+    memory_service=memory_service,
 )
 
 # 6. Render Main HUD Header
@@ -60,8 +73,8 @@ with col_core:
     st.html("""
         <div class="telemetry-card" style="margin-top: 12px; text-align: center;">
             <div class="telemetry-label">Subsystems Status</div>
-            <div class="telemetry-value" style="font-size: 0.8rem; color: #7FA8C9;">
-                CHAT: ONLINE &nbsp;|&nbsp; VOICE: ONLINE &nbsp;|&nbsp; AUTO: ONLINE &nbsp;|&nbsp; WEB: ONLINE
+            <div class="telemetry-value" style="font-size: 0.78rem; color: #7FA8C9;">
+                CHAT: ONLINE &nbsp;|&nbsp; VOICE: ONLINE &nbsp;|&nbsp; AUTO: ONLINE &nbsp;|&nbsp; WEB: ONLINE &nbsp;|&nbsp; MEM: ONLINE
             </div>
         </div>
         """)
@@ -91,13 +104,16 @@ with col_chat:
                 st.session_state.messages.append(
                     {"role": "assistant", "content": result}
                 )
+                memory_service.save_message("assistant", result)
                 st.session_state.pop("pending_action", None)
                 st.rerun()
         with col_no:
             if st.button("❌ Cancel Action", use_container_width=True):
+                cancel_msg = "Action cancelled by user."
                 st.session_state.messages.append(
-                    {"role": "assistant", "content": "Action cancelled by user."}
+                    {"role": "assistant", "content": cancel_msg}
                 )
+                memory_service.save_message("assistant", cancel_msg)
                 st.session_state.pop("pending_action", None)
                 st.rerun()
 
@@ -111,6 +127,7 @@ with col_chat:
 # 8. Helper to process either typed or spoken prompts
 def handle_prompt(prompt_text: str) -> None:
     st.session_state.messages.append({"role": "user", "content": prompt_text})
+    memory_service.save_message("user", prompt_text)
 
     # Check for desktop automation intent before sending to general chat
     if automation_enabled:
@@ -159,10 +176,14 @@ def handle_prompt(prompt_text: str) -> None:
         with st.chat_message("assistant", avatar="💠"):
             if ai_reply is None:
                 with st.spinner("Synthesizing neural response..."):
-                    ai_reply = ai_service.generate_response(st.session_state.messages)
+                    memory_ctx = memory_service.format_memories_for_prompt()
+                    ai_reply = ai_service.generate_response(
+                        st.session_state.messages, memory_context=memory_ctx
+                    )
             st.markdown(ai_reply)
 
     st.session_state.messages.append({"role": "assistant", "content": ai_reply})
+    memory_service.save_message("assistant", ai_reply)
 
     if voice_enabled and not ai_reply.startswith("⚠️"):
         audio_bytes = voice_service.text_to_speech(ai_reply)

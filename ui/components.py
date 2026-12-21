@@ -38,10 +38,10 @@ def render_ai_core(is_processing: bool = False) -> None:
         """)
 
 
-def render_sidebar(message_count: int) -> tuple[bool, bool]:
+def render_sidebar(message_count: int, memory_service) -> tuple[bool, bool, bool]:
     """
     Renders the left tactical control and telemetry panel.
-    Returns (voice_enabled, automation_enabled).
+    Returns (voice_enabled, automation_enabled, web_enabled).
     """
     with st.sidebar:
         st.markdown("### ⚙️ SYSTEM TELEMETRY")
@@ -69,16 +69,41 @@ def render_sidebar(message_count: int) -> tuple[bool, bool]:
         st.divider()
         st.markdown("### 🖥️ AUTOMATION MODULE")
         automation_enabled = st.toggle("Enable Desktop Automation", value=True)
-        st.caption("Requires manual configuration before executing.")
-        
+        st.caption("Requires manual confirmation before executing.")
+
         st.divider()
         st.markdown("### 🌐 INTERNET INTELLIGENCE")
         web_enabled = st.toggle("Enable Live Web Search", value=True)
         st.caption("Triggers on `search: ...` or pasted URLs.")
-        
+
+        st.divider()
+        st.markdown("### 🧠 PERSONAL MEMORY")
+        with st.form("add_memory_form", clear_on_submit=True):
+            new_fact = st.text_input(
+                "Save a fact/preference:",
+                placeholder="e.g., I use Python 3.14 on Windows 11",
+            )
+            if st.form_submit_button("💾 Save Memory", use_container_width=True):
+                if memory_service.add_memory(new_fact):
+                    st.success("Memory saved!")
+                    st.rerun()
+                else:
+                    st.warning("Empty or duplicate memory.")
+        saved_memories = memory_service.get_memories()
+        if saved_memories:
+            for mem in saved_memories:
+                col_m, col_del = st.columns([4, 1])
+                col_m.caption(f"• {mem['fact']}")
+                if col_del.button("✕", key=f"del_mem_{mem['id']}"):
+                    memory_service.delete_memory(mem["id"])
+                    st.rerun()
+        else:
+            st.caption("No saved memories yet.")
+
         st.divider()
         st.markdown("### 🛠️ MEMORY CONTROLS")
         if st.button("🗑️ PURGE MEMORY BUFFER", use_container_width=True):
+            memory_service.clear_messages()
             st.session_state.messages = [
                 {
                     "role": "assistant",

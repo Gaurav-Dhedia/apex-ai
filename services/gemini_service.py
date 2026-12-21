@@ -12,8 +12,10 @@ class GeminiService:
         self.client = genai.Client(api_key=settings.GEMINI_API_KEY)
         self.model = settings.DEFAULT_MODEL
 
-    def generate_response(self, chat_history: list[dict[str, str]]) -> str:
-        """Sends conversation history to Gemini and returns the assistant's reply."""
+    def generate_response(
+        self, chat_history: list[dict[str, str]], memory_context: str = ""
+    ) -> str:
+        """Sends conversation history and approved memories to Gemini."""
         try:
             formatted_contents = []
             for msg in chat_history:
@@ -24,9 +26,10 @@ class GeminiService:
                         parts=[types.Part.from_text(text=msg["content"])],
                     )
                 )
-
+                
+            system_text = settings.SYSTEM_INSTRUCTION + memory_context
             config = types.GenerateContentConfig(
-                system_instruction=settings.SYSTEM_INSTRUCTION,
+                system_instruction=system_text,
             )
 
             response = self.client.models.generate_content(
@@ -101,7 +104,7 @@ class GeminiService:
             return None
         except Exception:
             return None
-        
+
     def generate_web_grounded_response(
         self, user_prompt: str, web_context: str, sources: list[dict[str, str]]
     ) -> str:
@@ -122,8 +125,10 @@ class GeminiService:
                 model=self.model,
                 contents=prompt,
             )
-            answer = response.text.strip() if response.text else "No response generated."
-            
+            answer = (
+                response.text.strip() if response.text else "No response generated."
+            )
+
             if sources:
                 links = "\n".join(
                     f"- [{s['title']}]({s['href']})" for s in sources if s.get("href")
@@ -134,4 +139,3 @@ class GeminiService:
             return f"⚠️ **Gemini API Error ({e.code}):**{e.message}"
         except Exception as e:
             return f"⚠️ **System Error:** {str(e)}"
-        
