@@ -70,7 +70,12 @@ def render_sidebar(message_count: int) -> tuple[bool, bool]:
         st.markdown("### 🖥️ AUTOMATION MODULE")
         automation_enabled = st.toggle("Enable Desktop Automation", value=True)
         st.caption("Requires manual configuration before executing.")
-
+        
+        st.divider()
+        st.markdown("### 🌐 INTERNET INTELLIGENCE")
+        web_enabled = st.toggle("Enable Live Web Search", value=True)
+        st.caption("Triggers on `search: ...` or pasted URLs.")
+        
         st.divider()
         st.markdown("### 🛠️ MEMORY CONTROLS")
         if st.button("🗑️ PURGE MEMORY BUFFER", use_container_width=True):
@@ -85,4 +90,4 @@ def render_sidebar(message_count: int) -> tuple[bool, bool]:
             st.session_state.pop("pending_action", None)
             st.rerun()
 
-    return voice_enabled, automation_enabled
+    return voice_enabled, automation_enabled, web_enabled

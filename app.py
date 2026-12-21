@@ -1,8 +1,10 @@
 import streamlit as st
+import re
 from config.settings import settings
 from services.gemini_service import GeminiService
 from services.voice_service import VoiceService
 from services.automation_service import AutomationService
+from services.web_service import WebService
 from ui.styles import apply_futuristic_theme
 from ui.components import render_hud_header, render_ai_core, render_sidebar
 
@@ -20,12 +22,12 @@ apply_futuristic_theme()
 
 # 3. Initialize Services
 @st.cache_resource
-def get_services() -> tuple[GeminiService, VoiceService, AutomationService]:
-    return GeminiService(), VoiceService(), AutomationService()
+def get_services() -> tuple[GeminiService, VoiceService, AutomationService, WebService]:
+    return GeminiService(), VoiceService(), AutomationService(), WebService()
 
 
 try:
-    ai_service, voice_service, automation_service = get_services()
+    ai_service, voice_service, automation_service, web_service = get_services()
 except ValueError as e:
     st.error(f"Configuration Error: {e}")
     st.stop()
@@ -40,7 +42,7 @@ if "messages" not in st.session_state:
     ]
 
 # 5. Render Sidebar Controls & Telemetry
-voice_enabled, automation_enabled = render_sidebar(
+voice_enabled, automation_enabled, web_enabled = render_sidebar(
     message_count=len(st.session_state.messages)
 )
 
@@ -59,7 +61,7 @@ with col_core:
         <div class="telemetry-card" style="margin-top: 12px; text-align: center;">
             <div class="telemetry-label">Subsystems Status</div>
             <div class="telemetry-value" style="font-size: 0.8rem; color: #7FA8C9;">
-                CHAT: ONLINE &nbsp;|&nbsp; VOICE: ONLINE &nbsp;|&nbsp; AUTO: ONLINE
+                CHAT: ONLINE &nbsp;|&nbsp; VOICE: ONLINE &nbsp;|&nbsp; AUTO: ONLINE &nbsp;|&nbsp; WEB: ONLINE
             </div>
         </div>
         """)
@@ -126,11 +128,39 @@ def handle_prompt(prompt_text: str) -> None:
     with core_placeholder.container():
         render_ai_core(is_processing=True)
 
+    ai_reply = None
+
+    # Check for live web search or URL summarization
+    if web_enabled:
+        url_match = re.search(r"https?://\S+", prompt_text)
+        if url_match:
+            target_url = url_match.group(0).rstrip(".,)")
+            with st.spinner(f"Reading {target_url}..."):
+                page_text = web_service.fetch_page_text(target_url)
+            if page_text:
+                ai_reply = ai_service.generate_web_grounded_response(
+                    prompt_text,
+                    page_text,
+                    [{"title": target_url, "href": target_url}],
+                )
+        elif prompt_text.lower().startswith("search:"):
+            query = prompt_text[7:].strip()
+            with st.spinner(f"Searching the web for '{query}'..."):
+                results = web_service.search_web(query)
+            if results:
+                context = web_service.format_results_for_prompt(results)
+                ai_reply = ai_service.generate_web_grounded_response(
+                    query, context, results
+                )
+            else:
+                ai_reply = "⚠️ No live web results found. Please try a different query."
+
     with col_chat:
         with st.chat_message("assistant", avatar="💠"):
-            with st.spinner("Synthesizing neural response..."):
-                ai_reply = ai_service.generate_response(st.session_state.messages)
-                st.markdown(ai_reply)
+            if ai_reply is None:
+                with st.spinner("Synthesizing neural response..."):
+                    ai_reply = ai_service.generate_response(st.session_state.messages)
+            st.markdown(ai_reply)
 
     st.session_state.messages.append({"role": "assistant", "content": ai_reply})
 

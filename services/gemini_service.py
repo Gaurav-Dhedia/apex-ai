@@ -101,3 +101,37 @@ class GeminiService:
             return None
         except Exception:
             return None
+        
+    def generate_web_grounded_response(
+        self, user_prompt: str, web_context: str, sources: list[dict[str, str]]
+    ) -> str:
+        """Generates an answer grounded in live web search results or page text."""
+        prompt = f"""
+        You are APEX AI answering a user's question using LIVE web data retrieved just now.
+        Use ONLY the provided context to give an accurate, concise, up-to-date answer.
+        Do not invent facts not present in the context.
+        
+        WEB CONTEXT:
+        {web_context}
+        
+        USER QUESTION
+        {user_prompt}
+        """
+        try:
+            response = self.client.models.generate_content(
+                model=self.model,
+                contents=prompt,
+            )
+            answer = response.text.strip() if response.text else "No response generated."
+            
+            if sources:
+                links = "\n".join(
+                    f"- [{s['title']}]({s['href']})" for s in sources if s.get("href")
+                )
+                return f"{answer}\n\n**Sources:**\n{links}"
+            return answer
+        except APIError as e:
+            return f"⚠️ **Gemini API Error ({e.code}):**{e.message}"
+        except Exception as e:
+            return f"⚠️ **System Error:** {str(e)}"
+        
