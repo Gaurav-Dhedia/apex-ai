@@ -38,7 +38,7 @@ def render_ai_core(is_processing: bool = False) -> None:
         """)
 
 
-def render_sidebar(message_count: int, memory_service) -> tuple[bool, bool, bool]:
+def render_sidebar(message_count: int, memory_service) -> tuple[bool, bool, bool, str]:
     """
     Renders the left tactical control and telemetry panel.
     Returns (voice_enabled, automation_enabled, web_enabled).
@@ -75,6 +75,14 @@ def render_sidebar(message_count: int, memory_service) -> tuple[bool, bool, bool
         st.markdown("### 🌐 INTERNET INTELLIGENCE")
         web_enabled = st.toggle("Enable Live Web Search", value=True)
         st.caption("Triggers on `search: ...` or pasted URLs.")
+
+        st.divider()
+        st.markdown("### ⚡ INTELLIGENCE MODE")
+        assistant_mode = st.selectbox(
+            "Active Skill",
+            ["General", "Coding Assistant", "Research & Analysis"],
+            label_visibility="collapsed",
+        )
 
         st.divider()
         st.markdown("### 🧠 PERSONAL MEMORY")
@@ -115,4 +123,4 @@ def render_sidebar(message_count: int, memory_service) -> tuple[bool, bool, bool
             st.session_state.pop("pending_action", None)
             st.rerun()
 
-    return voice_enabled, automation_enabled, web_enabled
+    return voice_enabled, automation_enabled, web_enabled, assistant_mode

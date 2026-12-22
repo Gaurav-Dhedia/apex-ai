@@ -6,6 +6,7 @@ from services.voice_service import VoiceService
 from services.automation_service import AutomationService
 from services.web_service import WebService
 from services.memory_service import MemoryService
+from services.file_service import FileService
 from ui.styles import apply_futuristic_theme
 from ui.components import render_hud_header, render_ai_core, render_sidebar
 
@@ -24,7 +25,14 @@ apply_futuristic_theme()
 # 3. Initialize Services
 @st.cache_resource
 def get_services() -> (
-    tuple[GeminiService, VoiceService, AutomationService, WebService, MemoryService]
+    tuple[
+        GeminiService,
+        VoiceService,
+        AutomationService,
+        WebService,
+        MemoryService,
+        FileService,
+    ]
 ):
     return (
         GeminiService(),
@@ -32,13 +40,19 @@ def get_services() -> (
         AutomationService(),
         WebService(),
         MemoryService(),
+        FileService(),
     )
 
 
 try:
-    ai_service, voice_service, automation_service, web_service, memory_service = (
-        get_services()
-    )
+    (
+        ai_service,
+        voice_service,
+        automation_service,
+        web_service,
+        memory_service,
+        file_service,
+    ) = get_services()
 except ValueError as e:
     st.error(f"Configuration Error: {e}")
     st.stop()
@@ -49,12 +63,12 @@ if "messages" not in st.session_state:
     if saved_messages:
         st.session_state.messages = saved_messages
     else:
-        welcome = "APEX online. Voice, HUD, automation, web, and memory subsystems nominal. How may I assist you?"
+        welcome = "APEX online. Voice, HUD, automation, web, memory, and multimodal intelligence subsystems nominal. How may I assist you?"
         st.session_state.messages = [{"role": "assistant", "content": welcome}]
         memory_service.save_message("assistant", welcome)
 
 # 5. Render Sidebar Controls & Telemetry
-voice_enabled, automation_enabled, web_enabled = render_sidebar(
+voice_enabled, automation_enabled, web_enabled, assistant_mode = render_sidebar(
     message_count=len(st.session_state.messages),
     memory_service=memory_service,
 )
@@ -73,8 +87,8 @@ with col_core:
     st.html("""
         <div class="telemetry-card" style="margin-top: 12px; text-align: center;">
             <div class="telemetry-label">Subsystems Status</div>
-            <div class="telemetry-value" style="font-size: 0.78rem; color: #7FA8C9;">
-                CHAT: ONLINE &nbsp;|&nbsp; VOICE: ONLINE &nbsp;|&nbsp; AUTO: ONLINE &nbsp;|&nbsp; WEB: ONLINE &nbsp;|&nbsp; MEM: ONLINE
+            <div class="telemetry-value" style="font-size: 0.72rem; color: #7FA8C9;">
+                CHAT: ON &nbsp;|&nbsp; VOICE: ON &nbsp;|&nbsp; AUTO: ON &nbsp;|&nbsp; WEB: ON &nbsp;|&nbsp; MEM: ON &nbsp;|&nbsp; AI+: ON
             </div>
         </div>
         """)
@@ -82,6 +96,14 @@ with col_core:
     # Voice Input Control (Browser Microphone)
     st.markdown("##### 🎙️ VOICE COMMAND INPUT")
     audio_input = st.audio_input("Record directive", label_visibility="collapsed")
+
+    # Document & Image Input (Phase 7)
+    st.markdown("##### 📎 DOCUMENT & IMAGE INPUT")
+    uploaded_file = st.file_uploader(
+        "Attach PDF, Image, or Code file",
+        type=["pdf", "png", "jpg", "jpeg", "webp", "txt", "md", "py"],
+        label_visibility="collapsed",
+    )
 
     # Play latest TTS reply with built-in Pause/Stop control
     if voice_enabled and st.session_state.get("last_audio_bytes"):
@@ -171,6 +193,34 @@ def handle_prompt(prompt_text: str) -> None:
                 )
             else:
                 ai_reply = "⚠️ No live web results found. Please try a different query."
+
+    # Check for attached PDF, document, or image (Phase 7)
+    if ai_reply is None and uploaded_file is not None:
+        memory_ctx = memory_service.format_memories_for_prompt()
+        mime = uploaded_file.type or ""
+        if mime.startswith("image/"):
+            with st.spinner(f"Analyzing image `{uploaded_file.name}`..."):
+                ai_reply = ai_service.analyze_multimodal(
+                    user_prompt=prompt_text,
+                    file_bytes=uploaded_file.getvalue(),
+                    mime_type=mime,
+                    mode=assistant_mode,
+                    memory_context=memory_ctx,
+                )
+        else:
+            with st.spinner(f"Reading document `{uploaded_file.name}`..."):
+                doc_text = file_service.extract_text(uploaded_file)
+            if doc_text:
+                ai_reply = ai_service.analyze_multimodal(
+                    user_prompt=prompt_text,
+                    document_text=doc_text,
+                    mode=assistant_mode,
+                    memory_context=memory_ctx,
+                )
+            else:
+                ai_reply = (
+                    f"⚠️ Could not extract readable text from `{uploaded_file.name}`."
+                )
 
     with col_chat:
         with st.chat_message("assistant", avatar="💠"):
