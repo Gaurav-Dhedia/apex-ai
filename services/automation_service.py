@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 import webbrowser
 from pathlib import Path
@@ -13,11 +14,8 @@ ALLOWED_APPS: dict[str, list[str]] = {
     "task manager": ["taskmgr.exe"],
 }
 
-# Safe sandbox folder for APEX file operations
-# Automatically resolve the project root folder (Apex AI/) and store inside APEX_Workspace/
-# Create folders directly inside C:\Users\gaura\OneDrive\Desktop\Apex AI
-SANDBOX_DIR = Path(r"C:\Users\gaura\OneDrive\Desktop\Apex AI")
-
+# Sandbox for APEX file operations, kept inside the project folder
+SANDBOX_DIR = Path(__file__).resolve().parent.parent / "APEX_Workspace"
 
 class AutomationService:
     """Executed allowlisted, permission-based desktop operations on Windows."""
@@ -46,7 +44,12 @@ class AutomationService:
                 f"⚠️ App `{app_name}` is not in the approved list. Allowed: {available}"
             )
         try:
-            subprocess.Popen(ALLOWED_APPS[key])
+            program, *args = ALLOWED_APPS[key]
+            # which() also finds .cmd launchers such as VS Code's "code"
+            path = shutil.which(program)
+            if path is None:
+                return f"⚠️ `{app_name}` was not found on this computer."
+            subprocess.Popen([path, *args])
             return f"✅ Launched **{app_name.title()}**."
         except Exception as e:
             return f"⚠️ Failed to launch `{app_name}`: {e}"
@@ -63,7 +66,7 @@ class AutomationService:
     def create_folder(self, folder_name: str) -> str:
         # Prevent path traversal (e.g., "../../Windows")
         safe_name = Path(folder_name).name
-        if not safe_name:
+        if safe_name in ("", ".", ".."):
             return "⚠️ Invalid folder name."
         SANDBOX_DIR.mkdir(parents=True, exist_ok=True)
         target_path = SANDBOX_DIR / safe_name
@@ -78,5 +81,5 @@ class AutomationService:
         items = sorted(p.name for p in SANDBOX_DIR.iterdir())
         if not items:
             return f"📂 `{SANDBOX_DIR}` is currently empty."
-        formatted = "\n".join(f"- 1{item}`" for item in items)
+        formatted = "\n".join(f"- `{item}`" for item in items)
         return f"📂 Contents of `{SANDBOX_DIR}`:\n{formatted}"

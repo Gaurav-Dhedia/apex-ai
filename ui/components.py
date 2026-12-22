@@ -2,125 +2,109 @@ import streamlit as st
 from config.settings import settings
 
 
-def render_hud_header() -> None:
-    """Renders the top aerospace command banner."""
+def render_hud_header(
+    voice_enabled: bool,
+    automation_enabled: bool,
+    web_enabled: bool,
+    is_processing: bool = False,
+) -> None:
+    """Renders a compact header with a mini animated AI core and honest status pills."""
+    core_class = "core-mini processing" if is_processing else "core-mini"
+    subtitle = "Thinking..." if is_processing else settings.APP_SUBTITLE
+
+    voice_cls = "status-pill on" if voice_enabled else "status-pill"
+    auto_cls = "status-pill on" if automation_enabled else "status-pill"
+    web_cls = "status-pill on" if web_enabled else "status-pill"
+
     st.html(f"""
         <div class="hud-header">
-            <div>
-                <div class="hud-brand">💠 {settings.APP_NAME}</div>
-                <div class="hud-subtitle">{settings.APP_SUBTITLE}</div>
+            <div class="hud-brand-group">
+                <div class="{core_class}">
+                    <div class="core-mini-dot"></div>
+                </div>
+                <div>
+                    <div class="hud-brand">{settings.APP_NAME}</div>
+                    <div class="hud-subtitle">{subtitle}</div>
+                </div>
             </div>
-            <div class="hud-status-badge">
-                <span class="status-dot"></span>
-                NEURAL CORE ONLINE
+            <div class="hud-status-pills">
+                <span class="{voice_cls}">Voice: {"On" if voice_enabled else "Off"}</span>
+                <span class="{auto_cls}">Actions: {"On" if automation_enabled else "Off"}</span>
+                <span class="{web_cls}">Web: {"On" if web_enabled else "Off"}</span>
             </div>
         </div>
         """)
 
 
-def render_ai_core(is_processing: bool = False) -> None:
-    """Renders the central circular animated AI core."""
-    state_class = "processing" if is_processing else ""
-    status_text = (
-        "SYNTHESIZING RESPONSE..."
-        if is_processing
-        else "CORE STANDBY // AWAITING DIRECTIVE"
-    )
-    st.html(f"""
-        <div class="core-wrapper">
-            <div class="ai-core {state_class}">
-                <div class="core-ring-outer"></div>
-                <div class="core-ring-middle"></div>
-                <div class="core-nucleus"></div>
-            </div>
-            <div class="core-label">{status_text}</div>
-        </div>
-        """)
-
-
-def render_sidebar(message_count: int, memory_service) -> tuple[bool, bool, bool, str]:
-    """
-    Renders the left tactical control and telemetry panel.
-    Returns (voice_enabled, automation_enabled, web_enabled).
-    """
+def render_sidebar(
+    message_count: int, memory_service
+) -> tuple[bool, bool, bool, str]:
+    """Renders a simplified sidebar: mode, toggles, memories, and an About expander."""
     with st.sidebar:
-        st.markdown("### ⚙️ SYSTEM TELEMETRY")
-
-        st.html(f"""
-            <div class="telemetry-card">
-                <div class="telemetry-label">Active Neural Engine</div>
-                <div class="telemetry-value">{settings.DEFAULT_MODEL}</div>
-            </div>
-            <div class="telemetry-card">
-                <div class="telemetry-label">Context Buffer</div>
-                <div class="telemetry-value">{message_count} Messages</div>
-            </div>
-            <div class="telemetry-card">
-                <div class="telemetry-label">Security Protocol</div>
-                <div class="telemetry-value" style="color:#00FF9D;">ENV SHIELD ACTIVE</div>
-            </div>
-            """)
-
-        st.divider()
-        st.markdown("### 🎙️ VOICE MODULE")
-        voice_enabled = st.toggle("Enable Voice Replies (TTS)", value=True)
-        st.caption(f"Voice Profile: `{settings.DEFAULT_VOICE}`")
-
-        st.divider()
-        st.markdown("### 🖥️ AUTOMATION MODULE")
-        automation_enabled = st.toggle("Enable Desktop Automation", value=True)
-        st.caption("Requires manual confirmation before executing.")
-
-        st.divider()
-        st.markdown("### 🌐 INTERNET INTELLIGENCE")
-        web_enabled = st.toggle("Enable Live Web Search", value=True)
-        st.caption("Triggers on `search: ...` or pasted URLs.")
-
-        st.divider()
-        st.markdown("### ⚡ INTELLIGENCE MODE")
+        st.markdown("### Mode")
         assistant_mode = st.selectbox(
-            "Active Skill",
+            "Assistant mode",
             ["General", "Coding Assistant", "Research & Analysis"],
             label_visibility="collapsed",
         )
 
         st.divider()
-        st.markdown("### 🧠 PERSONAL MEMORY")
+        st.markdown("### Features")
+        voice_enabled = st.toggle("Voice replies (TTS)", value=True)
+        automation_enabled = st.toggle("Desktop actions", value=True)
+        web_enabled = st.toggle("Live web search", value=True)
+
+        st.divider()
+        st.markdown("### Memories")
         with st.form("add_memory_form", clear_on_submit=True):
             new_fact = st.text_input(
-                "Save a fact/preference:",
+                "Add a fact or preference",
                 placeholder="e.g., I use Python 3.14 on Windows 11",
+                label_visibility="collapsed",
             )
-            if st.form_submit_button("💾 Save Memory", use_container_width=True):
+            if st.form_submit_button("Save memory", use_container_width=True):
                 if memory_service.add_memory(new_fact):
-                    st.success("Memory saved!")
+                    st.success("Saved.")
                     st.rerun()
                 else:
                     st.warning("Empty or duplicate memory.")
+
         saved_memories = memory_service.get_memories()
         if saved_memories:
             for mem in saved_memories:
-                col_m, col_del = st.columns([4, 1])
+                col_m, col_del = st.columns([5, 1])
                 col_m.caption(f"• {mem['fact']}")
-                if col_del.button("✕", key=f"del_mem_{mem['id']}"):
+                if col_del.button("✕", key=f"del_mem_{mem['id']}", help="Delete memory"):
                     memory_service.delete_memory(mem["id"])
                     st.rerun()
         else:
             st.caption("No saved memories yet.")
 
         st.divider()
-        st.markdown("### 🛠️ MEMORY CONTROLS")
-        if st.button("🗑️ PURGE MEMORY BUFFER", use_container_width=True):
-            memory_service.clear_messages()
-            st.session_state.messages = [
-                {
-                    "role": "assistant",
-                    "content": "Memory buffer purged. Neural registers clean and ready for new directives.",
-                }
-            ]
-            st.session_state.pop("last_audio_bytes", None)
-            st.session_state.pop("last_voice_hash", None)
-            st.session_state.pop("pending_action", None)
-            st.rerun()
+        if st.session_state.get("confirm_clear_chat"):
+            st.warning("Delete all chat messages? Your saved memories will stay.")
+            c1, c2 = st.columns(2)
+            with c1:
+                if st.button("Yes, clear", use_container_width=True, type="primary"):
+                    memory_service.clear_messages()
+                    st.session_state.messages = []
+                    st.session_state.pop("last_audio_bytes", None)
+                    st.session_state.pop("last_voice_hash", None)
+                    st.session_state.pop("pending_action", None)
+                    st.session_state.confirm_clear_chat = False
+                    st.rerun()
+            with c2:
+                if st.button("Cancel", use_container_width=True):
+                    st.session_state.confirm_clear_chat = False
+                    st.rerun()
+        else:
+            if st.button("Clear chat history", use_container_width=True):
+                st.session_state.confirm_clear_chat = True
+                st.rerun()
+
+        with st.expander("About"):
+            st.caption(f"**Model:** `{settings.DEFAULT_MODEL}`")
+            st.caption(f"**Voice:** `{settings.DEFAULT_VOICE}`")
+            st.caption(f"**Messages in history:** {message_count}")
 
     return voice_enabled, automation_enabled, web_enabled, assistant_mode

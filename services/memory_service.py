@@ -48,7 +48,9 @@ class MemoryService:
     def load_messages(self, limit: int = 50) -> list[dict[str, str]]:
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT role, content FROM messages ORDER BY id ASC LIMIT ?",
+                "SELECT role, content FROM"
+                "(SELECT id, role, content FROM messages ORDER BY id DESC LIMIT ?) "
+                "ORDER BY id ASC",
                 (limit,),
             ).fetchall()
         return [{"role": row["role"], "content": row["content"]} for row in rows]

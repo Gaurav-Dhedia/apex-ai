@@ -3,6 +3,11 @@ from google.genai import types
 from google.genai.errors import APIError
 from config.settings import settings
 
+MODE_INSTRUCTIONS = {
+    "Coding Assistant": "\n\nMODE: You are an expert software engineer. Provide clean, well-commented, production-ready code with concise explanations.",
+    "Research & Analysis": "\n\nMODE: Provide structured, analytical, bulleted insights. Base them on any supplied material and say when something is uncertain.",
+}
+
 
 class GeminiService:
     """Handles communication with the Google Gemini API."""
@@ -11,42 +16,47 @@ class GeminiService:
         settings.validate()
         self.client = genai.Client(api_key=settings.GEMINI_API_KEY)
         self.model = settings.DEFAULT_MODEL
-
+        
     def generate_response(
-        self, chat_history: list[dict[str, str]], memory_context: str = ""
+        self,
+        chat_history: list[dict[str, str]],
+        memory_context: str = "",
+        mode: str = "General",
+        extra_parts: list | None = None,
     ) -> str:
-        """Sends conversation history and approved memories to Gemini."""
+        """Answers the latest message using history, memories, and skill mode.
+
+        extra_parts holds material for this turn only (web text, file, image).
+        """
         try:
-            formatted_contents = []
-            for msg in chat_history:
-                gemini_role = "model" if msg["role"] == "assistant" else "user"
-                formatted_contents.append(
-                    types.Content(
-                        role=gemini_role,
-                        parts=[types.Part.from_text(text=msg["content"])],
-                    )
+            contents = [
+                types.Content(
+                    role="model" if msg["role"] == "assistant" else "user",
+                    parts=[types.Part.from_text(text=msg["content"])],
                 )
+                for msg in chat_history
+            ]
+            if extra_parts:
+                contents[-1].parts.extend(extra_parts)
 
-            system_text = settings.SYSTEM_INSTRUCTION + memory_context
-            config = types.GenerateContentConfig(
-                system_instruction=system_text,
+            system_text = (
+                settings.SYSTEM_INSTRUCTION
+                + MODE_INSTRUCTIONS.get(mode, "")
+                + memory_context
             )
-
             response = self.client.models.generate_content(
                 model=self.model,
-                contents=formatted_contents,
-                config=config,
+                contents=contents,
+                config=types.GenerateContentConfig(system_instruction=system_text),
             )
-
             if response.text:
-                return response.text
-            return "System notice: Received an empty response from the neural core."
-
+                return response.text.strip()
+            return "⚠️ Received an empty response. Please try again."
         except APIError as e:
             return f"⚠️ **Gemini API Error ({e.code}):** {e.message}"
         except Exception as e:
-            return f"⚠️ **System Error:** An unexpected issue occurred: {str(e)}"
-
+            return f"⚠️ **System Error:** {str(e)}"
+    
     def transcribe_audio(
         self, audio_bytes: bytes, mime_type: str = "audio/wav"
     ) -> str | None:
@@ -104,88 +114,3 @@ class GeminiService:
             return None
         except Exception:
             return None
-
-    def generate_web_grounded_response(
-        self, user_prompt: str, web_context: str, sources: list[dict[str, str]]
-    ) -> str:
-        """Generates an answer grounded in live web search results or page text."""
-        prompt = f"""
-        You are APEX AI answering a user's question using LIVE web data retrieved just now.
-        Use ONLY the provided context to give an accurate, concise, up-to-date answer.
-        Do not invent facts not present in the context.
-        
-        WEB CONTEXT:
-        {web_context}
-        
-        USER QUESTION
-        {user_prompt}
-        """
-        try:
-            response = self.client.models.generate_content(
-                model=self.model,
-                contents=prompt,
-            )
-            answer = (
-                response.text.strip() if response.text else "No response generated."
-            )
-
-            if sources:
-                links = "\n".join(
-                    f"- [{s['title']}]({s['href']})" for s in sources if s.get("href")
-                )
-                return f"{answer}\n\n**Sources:**\n{links}"
-            return answer
-        except APIError as e:
-            return f"⚠️ **Gemini API Error ({e.code}):**{e.message}"
-        except Exception as e:
-            return f"⚠️ **System Error:** {str(e)}"
-
-    def analyze_multimodal(
-        self,
-        user_prompt: str,
-        file_bytes: bytes | None = None,
-        mime_type: str | None = None,
-        document_text: str | None = None,
-        mode: str = "General",
-        memory_context: str = "",
-    ) -> str:
-        """Analyzes an uploaded image or document alongside the user's prompt."""
-        try:
-            parts = []
-
-            if document_text:
-                parts.append(
-                    types.Part.from_text(
-                        text=f"ATTACHED DOCUMENT CONTENT:\n{document_text}\n\nUSER REQUEST: {user_prompt}"
-                    )
-                )
-            else:
-                parts.append(types.Part.from_text(text=user_prompt))
-
-            if file_bytes and mime_type:
-                parts.append(
-                    types.Part.from_bytes(data=file_bytes, mime_type=mime_type)
-                )
-
-            mode_instructions = {
-                "General": "",
-                "Coding Assistant": "\n\nMODE: You are an expert software engineer. Provide clean, well-commented, production-ready code with concise explanations.",
-                "Research & Analysis": "\n\nMODE: Provide structured, analytical, bulleted insights grounded strictly in the provided document or image.",
-            }
-
-            system_text = (
-                settings.SYSTEM_INSTRUCTION
-                + mode_instructions.get(mode, "")
-                + memory_context
-            )
-
-            response = self.client.models.generate_content(
-                model=self.model,
-                contents=[types.Content(role="user", parts=parts)],
-                config=types.GenerateContentConfig(system_instruction=system_text),
-            )
-            return response.text.strip() if response.text else "No analysis generated."
-        except APIError as e:
-            return f"⚠️ **Gemini API Error ({e.code}):** {e.message}"
-        except Exception as e:
-            return f"⚠️ **System Error:** {str(e)}"

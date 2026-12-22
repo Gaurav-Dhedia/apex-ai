@@ -16,6 +16,7 @@ __pycache__/
 .DS_Store
 Thumbs.db
 data/
+APEX_Workspace/
 *.db
 
 logs/
