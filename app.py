@@ -9,6 +9,10 @@ from services.memory_service import MemoryService
 from services.file_service import FileService
 from ui.styles import apply_futuristic_theme
 from ui.components import render_hud_header, render_ai_core, render_sidebar
+from utils.logger import get_logger
+
+# Initialize Logger
+logger = get_logger("APEX.HUD")
 
 # 1. Page Config
 st.set_page_config(
@@ -54,6 +58,7 @@ try:
         file_service,
     ) = get_services()
 except ValueError as e:
+    logger.error(f"Configuration Error: {e}")
     st.error(f"Configuration Error: {e}")
     st.stop()
 
@@ -123,6 +128,9 @@ with col_chat:
                 result = automation_service.execute_action(
                     pending["action"], pending["target"]
                 )
+                logger.info(
+                    f"Executed action: {pending['action']} -> {pending['target']}"
+                )
                 st.session_state.messages.append(
                     {"role": "assistant", "content": result}
                 )
@@ -132,6 +140,7 @@ with col_chat:
         with col_no:
             if st.button("❌ Cancel Action", use_container_width=True):
                 cancel_msg = "Action cancelled by user."
+                logger.info(f"Cancelled action: {pending['action']} -> {pending['target']}")
                 st.session_state.messages.append(
                     {"role": "assistant", "content": cancel_msg}
                 )
@@ -150,6 +159,7 @@ with col_chat:
 def handle_prompt(prompt_text: str) -> None:
     st.session_state.messages.append({"role": "user", "content": prompt_text})
     memory_service.save_message("user", prompt_text)
+    logger.info(f"User prompt processed ({assistant_mode} mode).")
 
     # Check for desktop automation intent before sending to general chat
     if automation_enabled:
